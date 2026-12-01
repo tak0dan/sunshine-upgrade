@@ -41,7 +41,7 @@ def main(argv):
                 print(json.dumps(found, indent=2))
             else:
                 for i in found:
-                    print(f"{i['device']}  {i['release']}  ({i['fs']}, {i['package_count']} packages, users: {', '.join(u['name'] for u in i['users']) or 'none'})")
+                    print(f"{i['device']}  {i['release']}  ({i['fs']}, {i['package_count']} packages, flavor: {i['flavor']}, users: {', '.join(u['name'] for u in i['users']) or 'none'})")
                 if not found:
                     print("no installed Sunshine OS found")
             return 0 if found else 1

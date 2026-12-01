@@ -38,12 +38,17 @@ private:
     void loadPackages();
     void choiceChanged();
     void validate();
+    void showStep( int step );
     void start();
     void finished( int code );
     QString device() const;
 
     QString m_engine = QStringLiteral( "/usr/bin/sunshine-upgrade" );
     QStackedWidget* m_stack;
+    QStackedWidget* m_steps;
+    QPushButton* m_previous;
+    QPushButton* m_continue;
+    bool m_listing = true;
     QRadioButton* m_fresh;
     QRadioButton* m_upgrade;
     QWidget* m_options;

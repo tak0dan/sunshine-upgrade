@@ -2,6 +2,10 @@
 
 Upgrades an installed Sunshine OS in place, from the live system, keeping the user data. Used by the "Upgrade" page of the installer.
 
+## The installer page
+
+1. Upgrade or install from scratch, and which system. 2. The packages to keep. 3. The accounts (keep or merge) and the new account.
+
 ## What happens
 
 1. `detect` finds installed Sunshine OS systems, mounting every candidate read-only.
@@ -13,7 +17,9 @@ Upgrades an installed Sunshine OS in place, from the live system, keeping the us
    folders with the same name become one, every file gets the owner's name (`report (alice).pdf`), hidden settings go to
    `~/Merged settings/<name>/` unchanged.
 6. Host name, time zone, language, keyboard, network connections, SSH host keys and your extra drives in `/etc/fstab` are carried over.
+   The flavor (Sol, Sirius) stays what it was, and on Sirius your `/etc/sunshine/declarative.toml` is kept.
 7. The packages you ticked are installed from the repositories; the rest (AUR, or no network) at the first update by `sunshine-sources`.
+   Ticked `sunshine-app-*` apps are recorded in `/var/lib/sunshine/installer-apps.json`; the first update adds no other apps.
 
 Every move is written to a journal on the upgraded disk first. If any step fails, the journal is replayed backwards and the old boot loader
 reinstalled. `sunshine-upgrade rollback DEVICE` does the same later.

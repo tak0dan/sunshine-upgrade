@@ -16,6 +16,7 @@ TOP = "/mnt/sunshine-upgrade-top"
 TARGET = "/mnt/sunshine-target"
 JOURNAL = ".sunshine-upgrade/journal.json"
 NEED_GB = int(os.environ.get("SUNSHINE_UPGRADE_NEED_GB", "14"))
+APP_PREFIX = "sunshine-app-"
 RESERVED = {"root", "sunshine-live", "nobody"}
 
 
@@ -152,7 +153,8 @@ def apply(plan):
         if not install["separate_home"] and os.path.lexists(os.path.join(home_dir, plan["new_user"])):
             raise files.UpgradeError(f"/home/{plan['new_user']} already exists: choose another name for the new user")
         journal.data["info"] = {"install": install, "stamp": stamp, "users": full_users, "plan": {k: v for k, v in plan.items() if k != "password_file"},
-                                "extra_mounts": inventory.extra_mounts(inventory.fstab(old_root)), "identity": inventory.identity(old_root)}
+                                "extra_mounts": inventory.extra_mounts(inventory.fstab(old_root)), "identity": inventory.identity(old_root),
+                                "flavor": inventory.flavor(old_root)}
         journal.save()
         os.chmod(jpath, 0o600)
 
@@ -183,7 +185,7 @@ def apply(plan):
         who = journal.data["info"]["identity"]
         env = dict(os.environ, SUNSHINE_AUTO="1", SUNSHINE_PREPARED="1", SUNSHINE_UPGRADE="1", SUNSHINE_USER=plan["new_user"], SUNSHINE_UID=str(new_uid),
                    SUNSHINE_PASS_FILE=plan["password_file"], SUNSHINE_FS=install["fs"], SUNSHINE_DISK=install["disk"], SUNSHINE_ROOT_DEV=install["device"],
-                   SUNSHINE_ESP_DEV=install.get("esp") or "", SUNSHINE_POST_HOOK=f"{os.path.abspath(sys.argv[0])} hook {jpath}")
+                   SUNSHINE_ESP_DEV=install.get("esp") or "", SUNSHINE_FLAVOR=journal.data["info"]["flavor"], SUNSHINE_POST_HOOK=f"{os.path.abspath(sys.argv[0])} hook {jpath}")
         for key, var in (("hostname", "SUNSHINE_HOSTNAME"), ("timezone", "SUNSHINE_TZ"), ("locale", "SUNSHINE_LOCALE"), ("keymap", "SUNSHINE_KEYMAP")):
             if who.get(key):
                 env[var] = who[key]
@@ -289,6 +291,14 @@ def hook(jpath, target):
             st = os.stat(os.path.join(src, name))
             os.chown(os.path.join(target, rel, name), 0, st.st_gid if rel == "etc/ssh" else 0)
             kept.append(f"{rel}/{name}")
+    # Sirius: the declaration of packages and services is the person's own file; the new system's starter copy gives way to it
+    declared = "etc/sunshine/declarative.toml"
+    if info.get("flavor") == "sirius" and os.path.isfile(os.path.join(old, declared)):
+        os.makedirs(f"{target}/etc/sunshine", exist_ok=True)
+        if os.path.isfile(f"{target}/{declared}"):
+            shutil.copy2(f"{target}/{declared}", f"{target}/{declared}.new-release")
+        shutil.copy2(os.path.join(old, declared), f"{target}/{declared}")
+        kept.append(declared)
     report["settings_kept"] = len(kept)
     if info["extra_mounts"]:
         with open(f"{target}/etc/fstab", "a") as f:
@@ -301,6 +311,13 @@ def hook(jpath, target):
                 os.makedirs(target + r["target"], exist_ok=True)
 
     wanted = plan.get("packages", [])
+    # The apps ticked here are the only ones the first update may add: it must not bring back an app the person did not keep.
+    # (It also installs the ticked sunshine-app-* packages that cannot be installed now: they exist only in the Sunshine repository.)
+    apps = [p[len(APP_PREFIX):] for p in wanted if p.startswith(APP_PREFIX)]
+    os.makedirs(f"{target}/var/lib/sunshine", exist_ok=True)
+    with open(f"{target}/var/lib/sunshine/installer-apps.json", "w") as f:
+        json.dump({"selected": apps}, f)
+        f.write("\n")
     if wanted:
         log(f"Keeping {len(wanted)} of your packages")
         online = sh("curl", "-fsS", "--max-time", "10", "-o", "/dev/null", "-I", "https://archlinux.org/", check=False).returncode == 0
@@ -311,6 +328,10 @@ def hook(jpath, target):
             if known and chroot(target, "pacman", "-S", "--needed", "--noconfirm", *known, check=False).returncode == 0:
                 left = [p for p in wanted if p not in known]
                 report["packages"]["installed"] = known
+        later_apps = [p for p in left if p.startswith(APP_PREFIX)]
+        if later_apps:
+            report["packages"]["first_update_apps"] = later_apps
+            left = [p for p in left if p not in later_apps]
         if left:
             # the rest (AUR, or no network now) is installed at the first update, from its real source
             os.makedirs(f"{target}/var/lib/sunshine", exist_ok=True)

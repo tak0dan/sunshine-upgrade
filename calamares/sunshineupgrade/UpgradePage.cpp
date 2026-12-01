@@ -69,19 +69,27 @@ void UpgradePage::buildChoice()
     v->addWidget( m_upgrade );
     v->addWidget( m_fresh );
 
-    m_options = new QWidget;
-    auto* columns = new QHBoxLayout( m_options );
-    columns->setContentsMargins( 0, 0, 0, 0 );
-    auto* left = new QVBoxLayout;
-    auto* right = new QVBoxLayout;
-    columns->addLayout( left, 1 );
-    columns->addLayout( right, 1 );
-
     m_systems = new QComboBox;
     m_summary = wrapped( tr( "Looking for installed systems…" ) );
-    left->addWidget( m_systems );
-    left->addWidget( m_summary );
-    left->addWidget( wrapped( tr( "<b>People who used this system</b>" ) ) );
+    v->addWidget( m_systems );
+    v->addWidget( m_summary );
+
+    // After the system: first the packages to keep, then the accounts.
+    m_options = new QWidget;
+    auto* options = new QVBoxLayout( m_options );
+    options->setContentsMargins( 0, 0, 0, 0 );
+    m_steps = new QStackedWidget;
+    options->addWidget( m_steps );
+    auto* packagesStep = new QWidget;
+    auto* accountsStep = new QWidget;
+    auto* right = new QVBoxLayout( packagesStep );
+    auto* left = new QVBoxLayout( accountsStep );
+    right->setContentsMargins( 0, 0, 0, 0 );
+    left->setContentsMargins( 0, 0, 0, 0 );
+    m_steps->addWidget( packagesStep );
+    m_steps->addWidget( accountsStep );
+
+    left->addWidget( wrapped( tr( "<b>Step 2 of 2: people who used this system</b>" ) ) );
     m_preserve = new QRadioButton( tr( "Keep their accounts, passwords and home folders" ) );
     m_merge = new QRadioButton( tr( "Merge all home folders into the new account" ) );
     auto* users = new QButtonGroup( page );
@@ -108,7 +116,7 @@ void UpgradePage::buildChoice()
     }
     left->addStretch();
 
-    right->addWidget( wrapped( tr( "<b>Packages to keep</b><br><small>Programs you installed that the new system does not include. "
+    right->addWidget( wrapped( tr( "<b>Step 1 of 2: packages to keep</b><br><small>Programs you installed that the new system does not include. "
                                    "Tick the ones you want. Those that cannot be installed now are installed at the first update.</small>" ) ) );
     m_filter = new QLineEdit;
     m_filter->setPlaceholderText( tr( "Search" ) );
@@ -146,15 +154,22 @@ void UpgradePage::buildChoice()
 
     auto* bottom = new QHBoxLayout;
     m_problem = wrapped( QString() );
+    m_previous = new QPushButton( tr( "Back to the packages" ) );
+    m_continue = new QPushButton( tr( "Continue to the accounts" ) );
     m_start = new QPushButton( tr( "Upgrade now" ) );
     m_start->setEnabled( false );
     bottom->addWidget( m_problem, 1 );
+    bottom->addWidget( m_previous );
+    bottom->addWidget( m_continue );
     bottom->addWidget( m_start );
     v->addLayout( bottom );
 
     connect( m_upgrade, &QRadioButton::toggled, this, &UpgradePage::choiceChanged );
     connect( m_systems, &QComboBox::currentIndexChanged, this, &UpgradePage::loadPackages );
     connect( m_start, &QPushButton::clicked, this, &UpgradePage::start );
+    connect( m_previous, &QPushButton::clicked, this, [ this ] { showStep( 0 ); } );
+    connect( m_continue, &QPushButton::clicked, this, [ this ] { showStep( 1 ); } );
+    showStep( 0 );
     m_stack->addWidget( page );
 }
 
@@ -167,6 +182,12 @@ void UpgradePage::activate()
         detect();
     }
     emit navigationChanged();
+}
+
+void UpgradePage::showStep( int step )
+{
+    m_steps->setCurrentIndex( step );
+    validate();
 }
 
 void UpgradePage::choiceChanged()
@@ -220,19 +241,23 @@ void UpgradePage::loadPackages()
     {
         names << u.toObject().value( "name" ).toString();
     }
-    QString text = tr( "Accounts: %1. File system: %2. Nothing is formatted; the old system is kept until you remove it." )
-                       .arg( names.isEmpty() ? tr( "none" ) : names.join( ", " ), o.value( "fs" ).toString() );
+    QString flavor = o.value( "flavor" ).toString( QStringLiteral( "sol" ) );
+    flavor[ 0 ] = flavor.at( 0 ).toUpper();
+    QString text = tr( "Accounts: %1. File system: %2. Its Sun stays %3. Nothing is formatted; the old system is kept until you remove it." )
+                       .arg( names.isEmpty() ? tr( "none" ) : names.join( ", " ), o.value( "fs" ).toString(), flavor );
     if ( o.value( "encrypted" ).toBool() )
     {
         text += tr( "<br><b>This system is encrypted: upgrading in place is not supported yet.</b>" );
     }
     m_summary->setText( text );
+    m_listing = true;     // "Continue" waits for the list: nobody skips past packages that were not shown yet
+    showStep( 0 );
     m_packages->clear();
     m_packages->addItem( tr( "Reading the installed packages…" ) );
     auto* p = new QProcess( this );
     const QString dev = device();
     connect( p, &QProcess::finished, this,
-             [ this, p, dev ]
+             [ this, p, dev ]( int code )
              {
                  if ( dev == device() )
                  {
@@ -247,6 +272,14 @@ void UpgradePage::loadPackages()
                          item->setFlags( item->flags() | Qt::ItemIsUserCheckable );
                          item->setCheckState( Qt::Unchecked );
                      }
+                     if ( code != 0 )
+                     {
+                         auto* failed = new QListWidgetItem(
+                             tr( "The installed packages could not be read: none of them can be kept here." ), m_packages );
+                         failed->setFlags( Qt::ItemIsEnabled );
+                     }
+                     m_listing = false;
+                     validate();
                  }
                  p->deleteLater();
              } );
@@ -285,8 +318,14 @@ void UpgradePage::validate()
     {
         problem = QStringLiteral( " " );
     }
-    m_problem->setText( problem );
-    m_start->setEnabled( problem.isEmpty() && m_upgrade->isChecked() && !m_busy );
+    const bool accounts = m_steps->currentIndex() == 1;
+    const bool usable = !o.isEmpty() && !o.value( "encrypted" ).toBool() && m_upgrade->isChecked() && !m_busy;
+    m_problem->setText( accounts ? problem : QString() );
+    m_previous->setVisible( accounts );
+    m_continue->setVisible( !accounts );
+    m_start->setVisible( accounts );
+    m_continue->setEnabled( usable && !m_listing );
+    m_start->setEnabled( usable && accounts && problem.isEmpty() );
 }
 
 void UpgradePage::start()

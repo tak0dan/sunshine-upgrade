@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import glob
 import os
+import re
 
 SUNSHINE_IDS = {"sunshineos", "sunshine"}
 
@@ -108,6 +109,16 @@ def identity(root):
     return out
 
 
+def flavor(root):
+    """The star the old system is (sol, sirius, ...). The Sirius edition image predates the flavor file: its edition file says it."""
+    for rel in ("var/lib/sunshine/flavor", "etc/sunshine/edition"):
+        words = read(f"{root}/{rel}").split()
+        if words and re.fullmatch(r"[a-z0-9-]{1,40}", words[0].lower()):
+            return words[0].lower()
+    return "sol"
+
+
 def describe(root):
     return {"release": os_release(root).get("PRETTY_NAME", "Sunshine OS"), "users": users(root), "fstab": fstab(root),
-            "identity": identity(root), "package_count": len(packages(root))}
+            "identity": identity(root), "package_count": len(packages(root)),
+            "flavor": flavor(root)}
