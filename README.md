@@ -1,5 +1,7 @@
 # sunshine-upgrade
 
+Current version: 1.1.0.
+
 Upgrades an installed Sunshine OS in place, from the live system, keeping the user data. Used by the "Upgrade" page of the installer.
 
 ## The installer page
@@ -37,4 +39,8 @@ reinstalled. `sunshine-upgrade rollback DEVICE` does the same later.
 {"device": "/dev/sda2", "users_mode": "preserve", "new_user": "neo", "password_file": "/run/secret", "packages": ["steam"]}
 ```
 
-`calamares/sunshineupgrade/` is the installer page; it is compiled into the Sunshine build of Calamares. Tests: `tests/run.sh`.
+`calamares/sunshineupgrade/` is the installer page; it is compiled into the Sunshine build of Calamares. Tests: `tests/run.sh` (on temporary directories; they do not upgrade a really installed disk).
+
+## Licence
+
+Code: GPL-3.0-or-later, see [LICENSE](LICENSE).
