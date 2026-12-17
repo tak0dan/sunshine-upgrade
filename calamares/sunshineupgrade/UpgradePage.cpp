@@ -205,10 +205,18 @@ void UpgradePage::detect()
              {
                  m_found = QJsonDocument::fromJson( p->readAllStandardOutput() ).array();
                  m_detected = true;
+                 bool anyComplete = false;
                  for ( const auto& value : m_found )
                  {
                      const auto o = value.toObject();
-                     m_systems->addItem( QStringLiteral( "%1 — %2" ).arg( o.value( "release" ).toString(), o.value( "device" ).toString() ) );
+                     const bool complete = o.value( "complete" ).toBool( true );
+                     anyComplete = anyComplete || complete;
+                     m_systems->addItem( QStringLiteral( "%1 — %2%3" ).arg( o.value( "release" ).toString(), o.value( "device" ).toString(),
+                                                                          complete ? QString() : tr( " (installation not finished)" ) ) );
+                 }
+                 if ( !m_found.isEmpty() && !anyComplete )
+                 {
+                     m_fresh->setChecked( true );    // a half-installed disk is never preselected for an upgrade
                  }
                  if ( m_found.isEmpty() )
                  {
@@ -245,6 +253,10 @@ void UpgradePage::loadPackages()
     flavor[ 0 ] = flavor.at( 0 ).toUpper();
     QString text = tr( "Accounts: %1. File system: %2. Its Sun stays %3. Nothing is formatted; the old system is kept until you remove it." )
                        .arg( names.isEmpty() ? tr( "none" ) : names.join( ", " ), o.value( "fs" ).toString(), flavor );
+    if ( !o.value( "complete" ).toBool( true ) )
+    {
+        text += tr( "<br><b>This installation never finished: it cannot be upgraded. Install from scratch.</b>" );
+    }
     if ( o.value( "encrypted" ).toBool() )
     {
         text += tr( "<br><b>This system is encrypted: upgrading in place is not supported yet.</b>" );
@@ -298,7 +310,7 @@ void UpgradePage::validate()
     {
         taken = taken || u.toObject().value( "name" ).toString() == m_user->text();
     }
-    if ( o.isEmpty() || o.value( "encrypted" ).toBool() )
+    if ( o.isEmpty() || o.value( "encrypted" ).toBool() || !o.value( "complete" ).toBool( true ) )
     {
         problem = QStringLiteral( " " );
     }
@@ -319,7 +331,7 @@ void UpgradePage::validate()
         problem = QStringLiteral( " " );
     }
     const bool accounts = m_steps->currentIndex() == 1;
-    const bool usable = !o.isEmpty() && !o.value( "encrypted" ).toBool() && m_upgrade->isChecked() && !m_busy;
+    const bool usable = !o.isEmpty() && !o.value( "encrypted" ).toBool() && o.value( "complete" ).toBool( true ) && m_upgrade->isChecked() && !m_busy;
     m_problem->setText( accounts ? problem : QString() );
     m_previous->setVisible( accounts );
     m_continue->setVisible( !accounts );

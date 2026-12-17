@@ -30,6 +30,32 @@ class Base(unittest.TestCase):
         self.journal = files.Journal(f"{self.w}/.sunshine-upgrade/journal.json")
 
 
+class HalfInstalled(Base):
+    """research/330 B3: a failed installation was offered as 'Upgrade it and keep my files', preselected; its LUKS mapper stayed open."""
+    def test_only_a_finished_installation_is_complete(self):
+        write(f"{self.w}/etc/os-release", 'ID=sunshine\n')
+        self.assertFalse(inventory.installation_finished(self.w))
+        write(f"{self.w}/var/lib/sunshine/flavor-finished", "")
+        self.assertTrue(inventory.installation_finished(self.w))
+
+    def test_describe_says_it(self):
+        write(f"{self.w}/etc/os-release", 'ID=sunshine\n')
+        write(f"{self.w}/etc/fstab", "")
+        self.assertIs(inventory.describe(self.w)["complete"], False)
+
+    def test_an_unfinished_installation_cannot_be_upgraded(self):
+        plan = {"new_user": "ann", "users_mode": "preserve", "password_file": "/nonexistent"}
+        with self.assertRaises(files.UpgradeError) as e:
+            system.check_plan(plan, {"users": [], "complete": False})
+        self.assertIn("never finished", str(e.exception))
+
+    def test_idle_encrypted_mappers_are_found(self):
+        from unittest import mock
+        out = "vda disk \nvda2 part \nluks-1 crypt\nroot crypt /\n"
+        with mock.patch.object(system, "sh", return_value=mock.Mock(stdout=out)):
+            self.assertEqual(system.idle_encrypted_mappers(), ["luks-1"])
+
+
 class Aside(Base):
     def test_ext4_moves_system_keeps_home_and_undoes(self):
         for p in ("etc/os-release", "usr/bin/x", "home/alice/doc.txt", "home/sunshine/precious.txt", "lost+found/y", "root/.k"):

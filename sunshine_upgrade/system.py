@@ -97,7 +97,25 @@ def detect():
                 os.rmdir(tmp)
             except OSError:
                 pass
+    if not os.environ.get("SUNSHINE_UPGRADE_KEEP_MAPPERS"):
+        close_idle_encrypted_mappers()
     return found
+
+
+def idle_encrypted_mappers():
+    """Names of open LUKS mappers that nothing uses: a failed installation leaves its target open (research/330 B3)."""
+    out = sh("lsblk", "-rno", "NAME,TYPE,MOUNTPOINTS", check=False).stdout
+    names = []
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[1] == "crypt":
+            names.append(parts[0])
+    return names
+
+
+def close_idle_encrypted_mappers():
+    for name in idle_encrypted_mappers():
+        sh("cryptsetup", "close", name, check=False)
 
 
 # ---------------------------------------------------------------- checks
@@ -109,6 +127,8 @@ def check_plan(plan, install):
         raise files.UpgradeError(f"{new} already exists on the old system: the new user needs a new name")
     if plan.get("users_mode") not in ("preserve", "merge"):
         raise files.UpgradeError("users_mode must be preserve or merge")
+    if not install.get("complete", True):
+        raise files.UpgradeError("this installation never finished: install from scratch")
     if install.get("encrypted"):
         raise files.UpgradeError("encrypted systems cannot be upgraded in place yet: back up your data and install fresh")
     if os.path.isdir("/sys/firmware/efi") and not install.get("esp"):

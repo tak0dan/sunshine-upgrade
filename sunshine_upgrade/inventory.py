@@ -118,7 +118,12 @@ def flavor(root):
     return "sol"
 
 
+def installation_finished(root):
+    """The installer writes this at its very last step: an installation that stopped half way has everything but this."""
+    return os.path.exists(f"{root}/var/lib/sunshine/flavor-finished")
+
+
 def describe(root):
     return {"release": os_release(root).get("PRETTY_NAME", "Sunshine OS"), "users": users(root), "fstab": fstab(root),
             "identity": identity(root), "package_count": len(packages(root)),
-            "flavor": flavor(root)}
+            "flavor": flavor(root), "complete": installation_finished(root)}
