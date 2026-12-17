@@ -119,8 +119,11 @@ def flavor(root):
 
 
 def installation_finished(root):
-    """The installer writes this at its very last step: an installation that stopped half way has everything but this."""
-    return os.path.exists(f"{root}/var/lib/sunshine/flavor-finished")
+    """The installer writes install-complete at its last step. Systems installed before that have a boot menu and an ordinary account, which
+    only the last steps of an installation create: an installation that stopped half way has neither."""
+    if os.path.exists(f"{root}/var/lib/sunshine/install-complete") or os.path.exists(f"{root}/var/lib/sunshine/flavor-finished"):
+        return True
+    return os.path.exists(f"{root}/boot/grub/grub.cfg") and bool(users(root))
 
 
 def describe(root):

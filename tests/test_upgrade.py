@@ -35,7 +35,15 @@ class HalfInstalled(Base):
     def test_only_a_finished_installation_is_complete(self):
         write(f"{self.w}/etc/os-release", 'ID=sunshine\n')
         self.assertFalse(inventory.installation_finished(self.w))
-        write(f"{self.w}/var/lib/sunshine/flavor-finished", "")
+        write(f"{self.w}/var/lib/sunshine/install-complete", "")
+        self.assertTrue(inventory.installation_finished(self.w))
+
+    def test_an_older_system_with_a_boot_menu_and_an_account_is_complete(self):
+        write(f"{self.w}/etc/os-release", 'ID=sunshine\n')
+        write(f"{self.w}/boot/grub/grub.cfg", "x")
+        write(f"{self.w}/etc/passwd", "ann:x:1000:1000::/home/ann:/bin/bash\n")
+        write(f"{self.w}/etc/shadow", "ann:!:1::::::\n")
+        write(f"{self.w}/etc/group", "ann:x:1000:\n")
         self.assertTrue(inventory.installation_finished(self.w))
 
     def test_describe_says_it(self):
