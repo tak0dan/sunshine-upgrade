@@ -59,7 +59,8 @@ void UpgradePage::buildChoice()
 {
     auto* page = new QWidget;
     auto* v = new QVBoxLayout( page );
-    v->addWidget( wrapped( tr( "<b>Sunshine OS is already installed on this computer.</b>" ) ) );
+    m_heading = wrapped( tr( "<b>Looking for an installed Sunshine OS…</b>" ) );
+    v->addWidget( m_heading );
     m_upgrade = new QRadioButton( tr( "Upgrade it and keep my files" ) );
     m_fresh = new QRadioButton( tr( "Install from scratch (press Next; you choose the disk later)" ) );
     auto* what = new QButtonGroup( page );
@@ -218,9 +219,15 @@ void UpgradePage::detect()
                  {
                      m_fresh->setChecked( true );    // a half-installed disk is never preselected for an upgrade
                  }
+                 if ( !m_found.isEmpty() )
+                 {
+                     m_heading->setText( tr( "<b>Sunshine OS is already installed on this computer.</b>" ) );
+                 }
                  if ( m_found.isEmpty() )
                  {
-                     m_summary->setText( tr( "No installed Sunshine OS was found. Press Next to install." ) );
+                     m_heading->setText( tr( "<b>No installed Sunshine OS was found.</b>" ) );
+                     m_upgrade->setEnabled( false );
+                     m_summary->setText( tr( "An encrypted system is not opened here, and an installation that never finished cannot be upgraded. Press Next to install." ) );
                      m_fresh->setChecked( true );
                  }
                  p->deleteLater();

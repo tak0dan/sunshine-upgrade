@@ -54,6 +54,7 @@ private:
     QWidget* m_options;
     QComboBox* m_systems;
     QLabel* m_summary;
+    QLabel* m_heading = nullptr;
     QRadioButton* m_preserve;
     QRadioButton* m_merge;
     QLineEdit* m_user;
